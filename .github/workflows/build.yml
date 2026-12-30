@@ -1,4 +1,4 @@
-name: Build 3D Cube
+name: Build 3DSX for Manic EMU
 
 on:
   push:
@@ -13,148 +13,21 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: 3DSGuy/Project_CTR
-          path: ctr
 
-      - name: Build 3D Cube
+      - name: Compile 3DSX with Icon
         run: |
-          make -C ctr/makerom deps && make -C ctr/makerom
-          mkdir -p source
           python3 -c '
-          import textwrap, zlib, struct
-          lt, gt = chr(60), chr(62)
-
-          vsh = """
-          .fvec proj[4], mv[4]
-          .constf c0(0.0, 1.0, 0.0, 0.0)
-          .out outpos position
-          .out outclr color
-          .alias inpos v0
-          .alias inclr v1
-          .proc main
-              mov r0.xyz, inpos
-              mov r0.w, c0.y
-              dp4 r1.x, mv[0], r0
-              dp4 r1.y, mv[1], r0
-              dp4 r1.z, mv[2], r0
-              dp4 r1.w, mv[3], r0
-              dp4 outpos.x, proj[0], r1
-              dp4 outpos.y, proj[1], r1
-              dp4 outpos.z, proj[2], r1
-              dp4 outpos.w, proj[3], r1
-              mov outclr, inclr
-              end
-          .end
-          """
-          open("source/vshader.v.pica", "w").write(textwrap.dedent(vsh).lstrip())
-
-          code = f"""
-          #include {lt}3ds.h{gt}
-          #include {lt}citro3d.h{gt}
-          #include {lt}string.h{gt}
-          #include "vshader_shbin.h"
-
-          typedef struct {{ float x, y, z, r, g, b; }} Vtx;
-          static const Vtx cube[] = {{
-              {{-0.5f,-0.5f, 0.5f,1,0,0}},{{ 0.5f,-0.5f, 0.5f,1,0,0}},{{ 0.5f, 0.5f, 0.5f,1,0,0}},
-              {{ 0.5f, 0.5f, 0.5f,1,0,0}},{{-0.5f, 0.5f, 0.5f,1,0,0}},{{-0.5f,-0.5f, 0.5f,1,0,0}},
-              {{-0.5f,-0.5f,-0.5f,0,1,0}},{{-0.5f, 0.5f,-0.5f,0,1,0}},{{ 0.5f, 0.5f,-0.5f,0,1,0}},
-              {{ 0.5f, 0.5f,-0.5f,0,1,0}},{{ 0.5f,-0.5f,-0.5f,0,1,0}},{{-0.5f,-0.5f,-0.5f,0,1,0}},
-              {{-0.5f, 0.5f,-0.5f,0,0.5f,1}},{{-0.5f, 0.5f, 0.5f,0,0.5f,1}},{{ 0.5f, 0.5f, 0.5f,0,0.5f,1}},
-              {{ 0.5f, 0.5f, 0.5f,0,0.5f,1}},{{ 0.5f, 0.5f,-0.5f,0,0.5f,1}},{{-0.5f, 0.5f,-0.5f,0,0.5f,1}},
-              {{-0.5f,-0.5f,-0.5f,1,1,0}},{{ 0.5f,-0.5f,-0.5f,1,1,0}},{{ 0.5f,-0.5f, 0.5f,1,1,0}},
-              {{ 0.5f,-0.5f, 0.5f,1,1,0}},{{-0.5f,-0.5f, 0.5f,1,1,0}},{{-0.5f,-0.5f,-0.5f,1,1,0}},
-              {{-0.5f,-0.5f,-0.5f,1,0,1}},{{-0.5f,-0.5f, 0.5f,1,0,1}},{{-0.5f, 0.5f, 0.5f,1,0,1}},
-              {{-0.5f, 0.5f, 0.5f,1,0,1}},{{-0.5f, 0.5f,-0.5f,1,0,1}},{{-0.5f,-0.5f,-0.5f,1,0,1}},
-              {{ 0.5f,-0.5f,-0.5f,0,1,1}},{{ 0.5f, 0.5f,-0.5f,0,1,1}},{{ 0.5f, 0.5f, 0.5f,0,1,1}},
-              {{ 0.5f, 0.5f, 0.5f,0,1,1}},{{ 0.5f,-0.5f, 0.5f,0,1,1}},{{ 0.5f,-0.5f,-0.5f,0,1,1}},
-          }};
-
-          int main() {{
-              gfxInitDefault();
-              C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-              C3D_RenderTarget* tgt = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
-              C3D_RenderTargetSetOutput(tgt, GFX_TOP, GFX_LEFT, GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
-
-              DVLB_s* dvlb = DVLB_ParseFile((u32*)vshader_shbin, vshader_shbin_size);
-              shaderProgram_s prog;
-              shaderProgramInit(&prog);
-              shaderProgramSetVsh(&prog, &dvlb-{gt}DVLE[0]);
-              C3D_BindProgram(&prog);
-
-              int uProj = shaderInstanceGetUniformLocation(prog.vertexShader, "proj");
-              int uMv = shaderInstanceGetUniformLocation(prog.vertexShader, "mv");
-
-              C3D_AttrInfo* attr = C3D_GetAttrInfo();
-              AttrInfo_Init(attr);
-              AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3);
-              AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 3);
-
-              Vtx* vbo = (Vtx*)linearAlloc(sizeof(cube));
-              memcpy(vbo, cube, sizeof(cube));
-              C3D_BufInfo* buf = C3D_GetBufInfo();
-              BufInfo_Init(buf);
-              BufInfo_Add(buf, vbo, sizeof(Vtx), 2, 0x10);
-
-              C3D_TexEnv* env = C3D_GetTexEnv(0);
-              C3D_TexEnvInit(env);
-              C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
-              C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
-
-              C3D_Mtx proj;
-              Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(45.0f), C3D_AspectRatioTop, 0.01f, 100.0f, false);
-              float px = 0.0f, py = 0.0f, pz = -3.0f, ang = 0.0f;
-
-              while (aptMainLoop()) {{
-                  hidScanInput();
-                  u32 k = hidKeysHeld();
-                  if (k & KEY_START) break;
-                  if (k & KEY_DRIGHT) px += 0.05f;
-                  if (k & KEY_DLEFT) px -= 0.05f;
-                  if (k & KEY_DUP) pz -= 0.05f;
-                  if (k & KEY_DDOWN) pz += 0.05f;
-                  if (k & KEY_A) py += 0.05f;
-                  if (k & KEY_B) py -= 0.05f;
-                  ang += 1.0f;
-
-                  C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
-                  C3D_RenderTargetClear(tgt, C3D_CLEAR_ALL, 0x202030FF, 0);
-                  C3D_FrameDrawOn(tgt);
-
-                  C3D_Mtx mv;
-                  Mtx_Identity(&mv);
-                  Mtx_Translate(&mv, px, py, pz, true);
-                  Mtx_RotateY(&mv, C3D_AngleFromDegrees(ang), true);
-                  Mtx_RotateX(&mv, C3D_AngleFromDegrees(ang * 0.5f), true);
-
-                  C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProj, &proj);
-                  C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uMv, &mv);
-                  C3D_DrawArrays(GPU_TRIANGLES, 0, 36);
-                  C3D_FrameEnd(0);
-              }}
-              C3D_Fini();
-              gfxExit();
-              return 0;
-          }}
-          """
-          open("source/main.c", "w").write(textwrap.dedent(code).lstrip())
-
+          import zlib, struct
           raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * 48 for _ in range(48))
           chk = lambda t, d: struct.pack("!I", len(d)) + t + d + struct.pack("!I", zlib.crc32(t + d) & 0xffffffff)
           open("icon.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chk(b"IHDR", struct.pack("!IIBBBBB", 48, 48, 8, 6, 0, 0, 0)) + chk(b"IDAT", zlib.compress(raw)) + chk(b"IEND", b""))
           '
+          smdhtool --create "EZ++ App" "Built on iPad" "EZ++" icon.png app.smdh
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
-          smdhtool --create "3D Test" "3D Cube" "EZ++" icon.png app.smdh
-          ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
-          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
+          3dsxtool html_viewer.elf html_viewer.3dsx --smdh=app.smdh
 
       - uses: actions/upload-artifact@v4
         with:
-          name: html_viewer_manic
-          path: |
-            html_viewer.cia
-            html_viewer.3ds
-            html_viewer.3dsx
+          name: ezpp_3dsx
+          path: html_viewer.3dsx
