@@ -1,4 +1,4 @@
-name: Build 3DS for Manic EMU
+name: Build 3D Cube
 
 on:
   push:
@@ -12,154 +12,148 @@ jobs:
       image: devkitpro/devkitarm:latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Checkout Project_CTR
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           repository: 3DSGuy/Project_CTR
           path: ctr
 
-      - name: Build makerom and compile 3DS
+      - name: Build 3D Cube
         run: |
-          make -C ctr/makerom deps
-          make -C ctr/makerom
+          make -C ctr/makerom deps && make -C ctr/makerom
+          mkdir -p source
           python3 -c '
           import textwrap, zlib, struct
+          lt, gt = chr(60), chr(62)
 
-          def make_png(w, h, filename):
-              raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * w for _ in range(h))
-              def chunk(tag, data):
-                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
-              ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
-              open(filename, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-
-          make_png(48, 48, "icon.png")
-
-          # Minimal valid CBMD banner (132-byte header + 16-byte dummy CGFX payload)
-          cgfx = b"CGFX\xff\xfe\x14\x00\x00\x00\x00\x01\x10\x00\x00\x00"
-          cbmd = struct.pack("<4sI13I68xI", b"CBMD", 0x88, 0x88, *([0]*12), 0x88 + len(cgfx)) + cgfx
-          open("banner.bnr", "wb").write(cbmd)
-
-          rsf = """
-          BasicInfo:
-            Title: 3DTest
-            ProductCode: CTR-H-TEST
-            Logo: Homebrew
-          TitleInfo:
-            UniqueId: 0x0F9124
-            Category: Application
-          Option:
-            UseOnSD: true
-            FreeProductCode: true
-            MediaFootPadding: false
-            EnableCrypt: false
-            EnableCompress: true
-          AccessControlInfo:
-            IdealProcessor: 0
-            AffinityMask: 1
-            Priority: 48
-            MaxCpu: 0x9E
-            CoreVersion: 2
-            DescVersion: 2
-            ReleaseKernelMajor: "02"
-            ReleaseKernelMinor: "33"
-            MemoryType: Application
-            HandleTableSize: 512
-            IORegisterMapping:
-              - 1ff00000-1ff7ffff
-            MemoryMapping:
-              - 1f000000-1f5fffff:r
-            SystemCallAccess:
-              ControlMemory: 1
-              QueryMemory: 2
-              ExitProcess: 3
-              GetProcessAffinityMask: 4
-              SetProcessAffinityMask: 5
-              SetProcessIdealProcessor: 6
-              GetProcessIdealProcessor: 7
-              CreateThread: 8
-              ExitThread: 9
-              SleepThread: 10
-              GetThreadPriority: 11
-              SetThreadPriority: 12
-              GetThreadAffinityMask: 13
-              SetThreadAffinityMask: 14
-              GetThreadIdealProcessor: 15
-              GetCurrentProcessorNumber: 16
-              Run: 17
-              CreateMutex: 18
-              ReleaseMutex: 19
-              CreateSemaphore: 20
-              ReleaseSemaphore: 21
-              CreateEvent: 22
-              SignalEvent: 23
-              ClearEvent: 24
-              CreateTimer: 25
-              SetTimer: 26
-              CancelTimer: 27
-              ClearTimer: 28
-              CreateMemoryBlock: 29
-              MapMemoryBlock: 30
-              UnmapMemoryBlock: 31
-              CreateAddressArbiter: 32
-              ArbitrateAddress: 33
-              CloseHandle: 34
-              WaitSynchronization1: 35
-              WaitSynchronizationN: 36
-              SignalAndWait: 37
-              DuplicateHandle: 38
-              GetSystemTick: 39
-              GetHandleInfo: 40
-              GetSystemInfo: 41
-              GetProcessInfo: 42
-              GetThreadInfo: 43
-              ConnectToPort: 44
-              SendSyncRequest1: 45
-              SendSyncRequest2: 46
-              SendSyncRequest3: 47
-              SendSyncRequest4: 48
-              SendSyncRequest: 49
-              OpenProcess: 50
-              OpenThread: 51
-              GetProcessId: 52
-              GetProcessIdOfThread: 53
-              GetThreadId: 54
-              GetResourceLimit: 55
-              GetResourceLimitLimitValues: 56
-              GetResourceLimitCurrentValues: 57
-              GetThreadContext: 58
-              Break: 59
-              OutputDebugString: 60
-            InterruptNumbers:
-            ServiceAccessControl:
-              - APT:U
-              - fs:USER
-              - gsp::Gpu
-              - hid:USER
-              - cfg:u
-              - ptm:u
-            FileSystemAccess:
-              - DirectSdmc
-          SystemControlInfo:
-            SaveDataSize: 0KB
-            RemasterVersion: 0
-            StackSize: 0x00040000
-            JumpId: 0x000400000F912400L
+          vsh = """
+          .fvec proj[4], mv[4]
+          .out outpos position
+          .out outclr color
+          .alias inpos v0
+          .alias inclr v1
+          .proc main
+              mov r0.xyz, inpos
+              mov r0.w, 1.0
+              dp4 r1.x, mv[0], r0
+              dp4 r1.y, mv[1], r0
+              dp4 r1.z, mv[2], r0
+              dp4 r1.w, mv[3], r0
+              dp4 outpos.x, proj[0], r1
+              dp4 outpos.y, proj[1], r1
+              dp4 outpos.z, proj[2], r1
+              dp4 outpos.w, proj[3], r1
+              mov outclr, inclr
+              end
+          .end
           """
-          open("app.rsf", "w").write(textwrap.dedent(rsf).lstrip())
+          open("source/vshader.v.pica", "w").write(textwrap.dedent(vsh).lstrip())
+
+          code = f"""
+          #include {lt}3ds.h{gt}
+          #include {lt}citro3d.h{gt}
+          #include {lt}string.h{gt}
+          #include "vshader_shbin.h"
+
+          typedef struct {{ float x, y, z, r, g, b; }} Vtx;
+          static const Vtx cube[] = {{
+              {{-0.5f,-0.5f, 0.5f,1,0,0}},{{ 0.5f,-0.5f, 0.5f,1,0,0}},{{ 0.5f, 0.5f, 0.5f,1,0,0}},
+              {{ 0.5f, 0.5f, 0.5f,1,0,0}},{{-0.5f, 0.5f, 0.5f,1,0,0}},{{-0.5f,-0.5f, 0.5f,1,0,0}},
+              {{-0.5f,-0.5f,-0.5f,0,1,0}},{{-0.5f, 0.5f,-0.5f,0,1,0}},{{ 0.5f, 0.5f,-0.5f,0,1,0}},
+              {{ 0.5f, 0.5f,-0.5f,0,1,0}},{{ 0.5f,-0.5f,-0.5f,0,1,0}},{{-0.5f,-0.5f,-0.5f,0,1,0}},
+              {{-0.5f, 0.5f,-0.5f,0,0.5f,1}},{{-0.5f, 0.5f, 0.5f,0,0.5f,1}},{{ 0.5f, 0.5f, 0.5f,0,0.5f,1}},
+              {{ 0.5f, 0.5f, 0.5f,0,0.5f,1}},{{ 0.5f, 0.5f,-0.5f,0,0.5f,1}},{{-0.5f, 0.5f,-0.5f,0,0.5f,1}},
+              {{-0.5f,-0.5f,-0.5f,1,1,0}},{{ 0.5f,-0.5f,-0.5f,1,1,0}},{{ 0.5f,-0.5f, 0.5f,1,1,0}},
+              {{ 0.5f,-0.5f, 0.5f,1,1,0}},{{-0.5f,-0.5f, 0.5f,1,1,0}},{{-0.5f,-0.5f,-0.5f,1,1,0}},
+              {{-0.5f,-0.5f,-0.5f,1,0,1}},{{-0.5f,-0.5f, 0.5f,1,0,1}},{{-0.5f, 0.5f, 0.5f,1,0,1}},
+              {{-0.5f, 0.5f, 0.5f,1,0,1}},{{-0.5f, 0.5f,-0.5f,1,0,1}},{{-0.5f,-0.5f,-0.5f,1,0,1}},
+              {{ 0.5f,-0.5f,-0.5f,0,1,1}},{{ 0.5f, 0.5f,-0.5f,0,1,1}},{{ 0.5f, 0.5f, 0.5f,0,1,1}},
+              {{ 0.5f, 0.5f, 0.5f,0,1,1}},{{ 0.5f,-0.5f, 0.5f,0,1,1}},{{ 0.5f,-0.5f,-0.5f,0,1,1}},
+          }};
+
+          int main() {{
+              gfxInitDefault();
+              C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+              C3D_RenderTarget* tgt = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+              C3D_RenderTargetSetOutput(tgt, GFX_TOP, GFX_LEFT, GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8));
+
+              DVLB_s* dvlb = DVLB_ParseFile((u32*)vshader_shbin, vshader_shbin_size);
+              shaderProgram_s prog;
+              shaderProgramInit(&prog);
+              shaderProgramSetVsh(&prog, &dvlb-{gt}DVLE[0]);
+              C3D_BindProgram(&prog);
+
+              int uProj = shaderInstanceGetUniformLocation(prog.vertexShader, "proj");
+              int uMv = shaderInstanceGetUniformLocation(prog.vertexShader, "mv");
+
+              C3D_AttrInfo* attr = C3D_GetAttrInfo();
+              AttrInfo_Init(attr);
+              AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3);
+              AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 3);
+
+              Vtx* vbo = (Vtx*)linearAlloc(sizeof(cube));
+              memcpy(vbo, cube, sizeof(cube));
+              C3D_BufInfo* buf = C3D_GetBufInfo();
+              BufInfo_Init(buf);
+              BufInfo_Add(buf, vbo, sizeof(Vtx), 2, 0x10);
+
+              C3D_TexEnv* env = C3D_GetTexEnv(0);
+              C3D_TexEnvInit(env);
+              C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+              C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+
+              C3D_Mtx proj;
+              Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(45.0f), C3D_AspectRatioTop, 0.01f, 100.0f, false);
+              float px = 0.0f, py = 0.0f, pz = -3.0f, ang = 0.0f;
+
+              while (aptMainLoop()) {{
+                  hidScanInput();
+                  u32 k = hidKeysHeld();
+                  if (k & KEY_START) break;
+                  if (k & KEY_DRIGHT) px += 0.05f;
+                  if (k & KEY_DLEFT) px -= 0.05f;
+                  if (k & KEY_DUP) pz -= 0.05f;
+                  if (k & KEY_DDOWN) pz += 0.05f;
+                  if (k & KEY_A) py += 0.05f;
+                  if (k & KEY_B) py -= 0.05f;
+                  ang += 1.0f;
+
+                  C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+                  C3D_RenderTargetClear(tgt, C3D_CLEAR_ALL, 0x202030FF, 0);
+                  C3D_FrameDrawOn(tgt);
+
+                  C3D_Mtx mv;
+                  Mtx_Identity(&mv);
+                  Mtx_Translate(&mv, px, py, pz, true);
+                  Mtx_RotateY(&mv, C3D_AngleFromDegrees(ang), true);
+                  Mtx_RotateX(&mv, C3D_AngleFromDegrees(ang * 0.5f), true);
+
+                  C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProj, &projection);
+                  C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uMv, &mv);
+                  C3D_DrawArrays(GPU_TRIANGLES, 0, 36);
+                  C3D_FrameEnd(0);
+              }}
+              C3D_Fini();
+              gfxExit();
+              return 0;
+          }}
+          """
+          open("source/main.c", "w").write(textwrap.dedent(code).lstrip())
+
+          raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * 48 for _ in range(48))
+          chk = lambda t, d: struct.pack("!I", len(d)) + t + d + struct.pack("!I", zlib.crc32(t + d) & 0xffffffff)
+          open("icon.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chk(b"IHDR", struct.pack("!IIBBBBB", 48, 48, 8, 6, 0, 0, 0)) + chk(b"IDAT", zlib.compress(raw)) + chk(b"IEND", b""))
           '
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
-          smdhtool --create "3D Test" "Custom 3DS Homebrew" "Homebrew" icon.png app.smdh
-          ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
-          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
+          smdhtool --create "3D Test" "3D Cube" "EZ++" icon.png app.smdh
+          ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
+          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
 
-      - name: Upload 3DS Artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: html_viewer_manic
           path: |
             html_viewer.cia
             html_viewer.3ds
+            html_viewer.3dsx
