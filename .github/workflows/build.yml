@@ -24,7 +24,8 @@ jobs:
       - name: Checkout bannertool
         uses: actions/checkout@v4
         with:
-          repository: Steveice10/bannertool
+          repository: Epicpkmn11/bannertool
+          submodules: recursive
           path: btool
 
       - name: Build tools and compile 3DS
@@ -162,7 +163,8 @@ jobs:
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
           smdhtool --create "3D Test" "Custom 3DS Homebrew" "Homebrew" icon.png app.smdh
-          ./btool/output/linux-x86_64/bannertool makebanner -i banner.png -a audio.wav -o banner.bnr
+          BTOOL=$(find btool -name bannertool -type f | head -n 1)
+          "$BTOOL" makebanner -i banner.png -a audio.wav -o banner.bnr
           ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
           ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
 
