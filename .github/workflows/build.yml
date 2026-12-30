@@ -21,20 +21,12 @@ jobs:
           repository: 3DSGuy/Project_CTR
           path: ctr
 
-      - name: Checkout bannertool
-        uses: actions/checkout@v4
-        with:
-          repository: Epicpkmn11/bannertool
-          submodules: recursive
-          path: btool
-
-      - name: Build tools and compile 3DS
+      - name: Build makerom and compile 3DS
         run: |
           make -C ctr/makerom deps
           make -C ctr/makerom
-          make -C btool
           python3 -c '
-          import textwrap, zlib, struct, wave
+          import textwrap, zlib, struct
 
           def make_png(w, h, filename):
               raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * w for _ in range(h))
@@ -44,13 +36,11 @@ jobs:
               open(filename, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
           make_png(48, 48, "icon.png")
-          make_png(256, 128, "banner.png")
 
-          with wave.open("audio.wav", "w") as wf:
-              wf.setnchannels(1)
-              wf.setsampwidth(2)
-              wf.setframerate(22050)
-              wf.writeframes(b"\x00\x00" * 2205)
+          # Minimal valid CBMD banner (132-byte header + 16-byte dummy CGFX payload)
+          cgfx = b"CGFX\xff\xfe\x14\x00\x00\x00\x00\x01\x10\x00\x00\x00"
+          cbmd = struct.pack("<4sI13I68xI", b"CBMD", 0x88, 0x88, *([0]*12), 0x88 + len(cgfx)) + cgfx
+          open("banner.bnr", "wb").write(cbmd)
 
           rsf = """
           BasicInfo:
@@ -163,8 +153,6 @@ jobs:
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
           smdhtool --create "3D Test" "Custom 3DS Homebrew" "Homebrew" icon.png app.smdh
-          BTOOL=$(find btool -name bannertool -type f | head -n 1)
-          "$BTOOL" makebanner -i banner.png -a audio.wav -o banner.bnr
           ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
           ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
 
