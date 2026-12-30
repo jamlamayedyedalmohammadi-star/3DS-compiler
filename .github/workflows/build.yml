@@ -147,11 +147,11 @@ jobs:
           '
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
-          smdhtool --create "3D Test" "EZ++ 3D Test" "Homebrew" icon.png app.smdh
-          ./ctr/makerom/bin/makerom -f cci -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
+                    bannertool makebanner -i icon.png -a /dev/null -o banner.bnr 2>/dev/null || true
+          ./ctr/makerom/bin/makerom -f cia -o EZ++_3DS_TEST.cia -elf EZ++_3DS_TEST.elf -rsf app.rsf -icon app.smdh -target t
 
       - name: Upload 3DS Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EZ++_3D_TEST
-          path: EZ++_3D_TEST.cia
+          path: EZ++_3D_TEST.3ds
