@@ -3,6 +3,12 @@ BUILD		:=	build
 SOURCES		:=	source
 INCLUDES	:=	include
 
+ifeq ($(strip $(DEVKITARM)),)
+$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>/devkitARM")
+endif
+
+include $(DEVKITARM)/3ds_rules
+
 ARCH		:=	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS		:=	-g -Wall -O2 -mword-relocations -fomit-frame-pointer -ffunction-sections $(ARCH)
 CFLAGS		+=	-D__3DS__
@@ -45,14 +51,8 @@ else
 DEPENDS	:=	$(OFILES:.o=.d)
 
 $(OUTPUT).3dsx: $(OUTPUT).elf
-	3dsxtool $< $@
-
 $(OUTPUT).elf: $(OFILES)
-	$(CC) $(LDFLAGS) $(OFILES) $(LIBPATHS) $(LIBS) -o $@
 
 -include $(DEPENDS)
-
-%.o: %.c
-	$(CC) -MMD -MP $(CFLAGS) $(INCLUDE) -c $< -o $@
 
 endif
