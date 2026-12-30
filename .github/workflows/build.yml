@@ -1,0 +1,25 @@
+name: Build 3DS Homebrew
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile 3DSX
+        run: make
+
+      - name: Upload 3DSX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3ds-homebrew
+          path: app.3dsx
