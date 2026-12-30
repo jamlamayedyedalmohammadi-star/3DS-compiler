@@ -26,7 +26,7 @@ jobs:
           make -C ctr/makerom deps
           make -C ctr/makerom
           python3 -c '
-          import textwrap, zlib, struct
+          import textwrap, zlib, struct, wave
 
           def make_png(w, h, filename):
               raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * w for _ in range(h))
@@ -36,6 +36,13 @@ jobs:
               open(filename, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
           make_png(48, 48, "icon.png")
+          make_png(256, 128, "banner.png")
+
+          with wave.open("audio.wav", "w") as wf:
+              wf.setnchannels(1)
+              wf.setsampwidth(2)
+              wf.setframerate(22050)
+              wf.writeframes(b"\x00\x00" * 2205)
 
           rsf = """
           BasicInfo:
@@ -147,11 +154,15 @@ jobs:
           '
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
-                    bannertool makebanner -i icon.png -a /dev/null -o banner.bnr 2>/dev/null || true
-          ./ctr/makerom/bin/makerom -f cia -o EZ++_3DS_TEST.cia -elf EZ++_3DS_TEST.elf -rsf app.rsf -icon app.smdh -target t
+          smdhtool --create "3D Test" "Custom 3DS Homebrew" "Homebrew" icon.png app.smdh
+          bannertool makebanner -i banner.png -a audio.wav -o banner.bnr
+          ./ctr/makerom/bin/makerom -f cia -o html_viewer.cia -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
+          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -banner banner.bnr -target t
 
-      - name: Upload 3DS Artifact
+      - name: Upload 3DS Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: EZ++_3D_TEST
-          path: EZ++_3D_TEST.cia
+          name: html_viewer_manic
+          path: |
+            html_viewer.cia
+            html_viewer.3ds
