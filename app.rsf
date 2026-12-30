@@ -21,10 +21,11 @@ AccessControlInfo:
   ReleaseKernelMajor: "02"
   ReleaseKernelMinor: "33"
   MemoryType: Application
-  SystemMode: 64MB
   HandleTableSize: 512
-  IORegisterMapping: [1ff00000-1ff7ffff]
-  MemoryMapping: [1f000000-1f5fffff:r]
+  IORegisterMapping:
+    - 1ff00000-1ff7ffff
+  MemoryMapping:
+    - 1f000000-1f5fffff:r
   SystemCallAccess:
     ControlMemory: 1
     QueryMemory: 2
@@ -87,8 +88,15 @@ AccessControlInfo:
     Break: 59
     OutputDebugString: 60
   InterruptNumbers:
-  ServiceAccessControl: [APT:U, fs:USER, gsp::Gpu, hid:USER, cfg:u, ptm:u]
-  FileSystemAccess: [DirectSdmc]
+  ServiceAccessControl:
+    - APT:U
+    - fs:USER
+    - gsp::Gpu
+    - hid:USER
+    - cfg:u
+    - ptm:u
+  FileSystemAccess:
+    - DirectSdmc
 SystemControlInfo:
   SaveDataSize: 0KB
   RemasterVersion: 0
