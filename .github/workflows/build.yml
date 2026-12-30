@@ -21,19 +21,29 @@ jobs:
           repository: 3DSGuy/Project_CTR
           path: ctr
 
-      - name: Build makerom and compile your main.c
+      - name: Build makerom and compile 3DS
         run: |
           make -C ctr/makerom deps
           make -C ctr/makerom
           python3 -c '
-          import textwrap
+          import textwrap, zlib, struct
+
+          def make_png(w, h, filename):
+              raw = b"".join(b"\x00" + b"\x40\x80\xff\xff" * w for _ in range(h))
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
+              open(filename, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+          make_png(48, 48, "icon.png")
+
           rsf = """
           BasicInfo:
-            Title: HTMLViewer
-            ProductCode: CTR-H-HTML
+            Title: 3DTest
+            ProductCode: CTR-H-TEST
             Logo: Homebrew
           TitleInfo:
-            UniqueId: 0x0F9123
+            UniqueId: 0x0F9124
             Category: Application
           Option:
             UseOnSD: true
@@ -42,8 +52,11 @@ jobs:
             EnableCrypt: false
             EnableCompress: true
           AccessControlInfo:
-            CoreVersion: 2
+            IdealProcessor: 0
+            AffinityMask: 1
             Priority: 48
+            MaxCpu: 0x9E
+            CoreVersion: 2
             DescVersion: 2
             ReleaseKernelMajor: "02"
             ReleaseKernelMinor: "33"
@@ -120,19 +133,22 @@ jobs:
               - fs:USER
               - gsp::Gpu
               - hid:USER
+              - cfg:u
+              - ptm:u
             FileSystemAccess:
               - DirectSdmc
           SystemControlInfo:
             SaveDataSize: 0KB
             RemasterVersion: 0
             StackSize: 0x00040000
-            JumpId: 0x000400000F912300L
+            JumpId: 0x000400000F912400L
           """
           open("app.rsf", "w").write(textwrap.dedent(rsf).lstrip())
           '
           sed -i 's/^        /\t/g; s/^    /\t/g' Makefile
           make
-          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -target t
+          smdhtool --create "3D Test" "Custom 3DS Homebrew" "Homebrew" icon.png app.smdh
+          ./ctr/makerom/bin/makerom -f cci -o html_viewer.3ds -elf html_viewer.elf -rsf app.rsf -icon app.smdh -target t
 
       - name: Upload 3DS Artifact
         uses: actions/upload-artifact@v4
