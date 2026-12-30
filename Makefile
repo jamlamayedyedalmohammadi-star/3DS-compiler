@@ -1,60 +1,43 @@
-TARGET		:=	app
-BUILD		:=	build
-SOURCES		:=	source
-INCLUDES	:=	include
-
 ifeq ($(strip $(DEVKITARM)),)
-$(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>/devkitARM")
+$(error "Please set DEVKITARM in your environment.")
 endif
 
 include $(DEVKITARM)/3ds_rules
 
-ARCH		:=	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
-CFLAGS		:=	-g -Wall -O2 -mword-relocations -fomit-frame-pointer -ffunction-sections $(ARCH)
-CFLAGS		+=	$(INCLUDE) -D__3DS__
-CXXFLAGS	:=	$(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
-ASFLAGS		:=	-g $(ARCH)
-LDFLAGS		=	-specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+TARGET		:= html_viewer
+BUILD		:= build
+SOURCES		:= source
+INCLUDES	:= include
 
-LIBS		:=	-lctru -lm
+ARCH		:= -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS		:= -g -Wall -O2 -mword-relocations -fomit-frame-pointer -ffunction-sections $(ARCH) -D__3DS__
+CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
+ASFLAGS		:= -g $(ARCH)
+LDFLAGS		:= -specs=3dsx.specs -g $(ARCH)
 
-LIBDIRS		:=	$(DEVKITPRO)/libctru
+LIBS		:= -lctru -lm
+LIBDIRS		:= $(CTRULIB)
 
-#---------------------------------------------------------------------------------
-ifneq ($(BUILD),$(notdir $(CURDIR)))
+CFILES		:= $(wildcard $(SOURCES)/*.c)
+OBJS		:= $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(CFILES))
+INCFLAGS	:= $(foreach dir,$(INCLUDES),-I$(dir)) $(foreach dir,$(LIBDIRS),-I$(dir)/include)
+LIBPATHS	:= $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
-export OUTPUT	:=	$(CURDIR)/$(TARGET)
-export TOPDIR	:=	$(CURDIR)
+.PHONY: all clean
 
-export VPATH	:=	$(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
-export DEPSDIR	:=	$(CURDIR)/$(BUILD)
+all: $(TARGET).3dsx
 
-CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
-export OFILES	:=	$(CFILES:.c=.o)
+$(TARGET).3dsx: $(TARGET).elf
+	3dsxtool $< $@
 
-export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
-					$(foreach dir,$(LIBDIRS),-I$(dir)/include)
+$(TARGET).elf: $(OBJS)
+	$(CC) $(LDFLAGS) $(OBJS) $(LIBPATHS) $(LIBS) -o $@
 
-export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
-
-.PHONY: $(BUILD) clean all
-
-all: $(BUILD)
+$(BUILD)/%.o: $(SOURCES)/%.c | $(BUILD)
+	$(CC) $(CFLAGS) $(INCFLAGS) -c $< -o $@
 
 $(BUILD):
-	@[ -d $@ ] || mkdir -p $@
-	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
+	mkdir -p $@
 
 clean:
-	@rm -fr $(BUILD) $(TARGET).3dsx $(TARGET).elf
-
-else
-
-DEPENDS	:=	$(OFILES:.o=.d)
-
-$(OUTPUT).3dsx: $(OUTPUT).elf
-$(OUTPUT).elf: $(OFILES)
-
--include $(DEPENDS)
-
-endif
+	rm -rf $(BUILD) $(TARGET).3dsx $(TARGET).elf $(TARGET).3ds
